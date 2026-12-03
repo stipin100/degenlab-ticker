@@ -1,0 +1,3 @@
+name: degenlab 24/7 tracker
+on: {schedule: [{cron: "*/30 * * * *"}], workflow_dispatch: {}}
+jobs: {tick: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{name: Tick, run: "for i in 1 2 3; do out=$(curl -s -m 90 'https://degenlab.fun/api/edges?a=tick') && echo $out && echo $out | grep -q ok.:true && exit 0; echo retry; sleep 20; done; exit 1"}]}}
