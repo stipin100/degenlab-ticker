@@ -1,7 +1,29 @@
 name: degenlab 24/7 tracker
-# GitHub's schedule only fired every 6-9 h, so each run now ticks every 10 min for ~5h40m and then starts the next run itself.
+# GitHub's schedule only fired every 6-9 h, so each run loops for ~5h40m and then starts the next run itself.
+# Every minute: quick wake-up for Stephen's Bot (it only does a full run when a Strong game starts in the next minutes).
+# Every 10 minutes: the full degenlab.fun tick (tracking + bot).
 # The 30-min schedule is only a backup. To pause: Actions > degenlab 24/7 tracker > ... > Disable workflow.
 on: {schedule: [{cron: "7,37 * * * *"}], workflow_dispatch: {}}
 permissions: {actions: write, contents: read}
 concurrency: {group: tracker, cancel-in-progress: false}
-jobs: {tick: {runs-on: ubuntu-latest, timeout-minutes: 355, steps: [{name: Tick every 10 min, run: "end=$(( $(date +%s) + 20400 )); while [ $(date +%s) -lt $end ]; do date -u +%H:%M; curl -s -m 90 'https://degenlab.fun/api/edges?a=tick' || echo fail; echo; sleep 600; done"}, {name: Start the next run, if: success() || failure(), env: {GH_TOKEN: "${{ github.token }}"}, run: "gh workflow run tick.yml -R ${{ github.repository }} --ref main"}]}}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Wake the bot every minute, tick every 10 min
+        run: |
+          end=$(( $(date +%s) + 20400 )); i=0
+          while [ $(date +%s) -lt $end ]; do
+            if [ $((i % 10)) -eq 0 ]; then
+              ( date -u +%H:%M; curl -s -m 90 'https://degenlab.fun/api/edges?a=tick' || echo fail; echo ) &
+            else
+              curl -s -m 100 -o /dev/null 'https://degenlab-bot.vercel.app/api/run?quick=1' &
+            fi
+            i=$((i + 1)); sleep 60
+          done
+          wait
+      - name: Start the next run
+        if: success() || failure()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh workflow run tick.yml -R ${{ github.repository }} --ref main
